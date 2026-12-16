@@ -67,17 +67,26 @@ npm run build
 npx eslint firestore.rules
 ```
 
-### 웹 호스팅 배포 (Firebase Hosting / Vercel / Netlify 등)
-1. `npm run build`를 실행하면 `dist/` 폴더에 배포용 정적 파일이 생성됩니다.
-2. Firebase Hosting을 사용하는 경우:
+### 웹 호스팅 배포 (Vercel / Netlify / Firebase Hosting)
+1. **Vercel / Netlify에 GitHub 저장소를 연결해 배포하는 경우**:
+   - GitHub 저장소에는 개인 설정 보호를 위해 `firebase-applet-config.json`이 포함되지 않으므로, 호스팅 대시보드의 **Environment Variables(환경변수)**에 아래 7개 값을 등록한 뒤 배포하세요.
+     - `VITE_FIREBASE_API_KEY`
+     - `VITE_FIREBASE_AUTH_DOMAIN`
+     - `VITE_FIREBASE_PROJECT_ID`
+     - `VITE_FIREBASE_APP_ID`
+     - `VITE_FIREBASE_STORAGE_BUCKET`
+     - `VITE_FIREBASE_MESSAGING_SENDER_ID`
+     - `VITE_FIREBASE_DATABASE_ID` (Firebase 콘솔에서 기본 DB를 만들었다면 `(default)` 입력, AI Studio에서 만든 프로젝트 DB라면 해당 `firestoreDatabaseId` 입력)
+2. **Firebase Hosting으로 직접 배포하는 경우**:
    ```bash
+   npm run build
    npm install -g firebase-tools
    firebase login
    firebase init hosting   # Public directory: dist, Single-page app: Yes
    firebase deploy --only hosting
    ```
 3. **[중요] Google 로그인 허용 도메인 추가**:
-   - 배포가 완료되면 발급된 웹 주소(예: `my-school-eval.web.app` 또는 Vercel/Netlify 도메인)를 복사합니다.
+   - 배포가 완료되면 발급된 웹 주소(예: `123.vercel.app`, `my-school-eval.web.app`)를 복사합니다.
    - **Firebase 콘솔 > Authentication > 설정(Settings) > 승인된 도메인(Authorized domains)**에 해당 도메인을 추가해야 실제 배포 주소에서 Google 로그인이 정상 동작합니다.
 
 ---

@@ -14,7 +14,7 @@ import {
   fetchRoleInvites,
   fetchRubricData,
 } from './lib/evaluationService';
-import { auth, googleProvider, testConnection } from './lib/firebase';
+import { auth, firebaseConfigured, googleProvider, testConnection } from './lib/firebase';
 import {
   ROLE_LABELS,
   type RoleInvite,
@@ -46,6 +46,10 @@ export default function App() {
   const [assumptionsOpen, setAssumptionsOpen] = useState(false);
 
   useEffect(() => {
+    if (!firebaseConfigured || !auth) {
+      setAuthReady(true);
+      return;
+    }
     void testConnection();
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
@@ -126,6 +130,10 @@ export default function App() {
   }, [profile, activeTab]);
 
   const handleLogin = async () => {
+    if (!firebaseConfigured || !auth) {
+      setAppError('Firebase 연결 환경변수가 설정되지 않았습니다.');
+      return;
+    }
     setAppError(null);
     try {
       await signInWithPopup(auth, googleProvider);
@@ -137,7 +145,9 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
     setActiveTab('teacher');
   };
 
@@ -258,7 +268,31 @@ export default function App() {
           </div>
         )}
 
-        {!authReady ? (
+        {!firebaseConfigured ? (
+          <section className="bg-white border border-amber-200 rounded-lg p-8 space-y-5 max-w-3xl mx-auto">
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-amber-800">초기 연결 안내</p>
+              <h1 className="text-xl font-bold text-slate-900">
+                Firebase 데이터베이스 연결 설정이 필요합니다
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                외부 호스팅(Vercel 등)에서 처음 배포된 상태이거나 연결 설정이 비어 있습니다. 호스팅 서비스의 환경변수(Environment Variables)에 아래 Firebase 값을 입력하고 다시 배포(Redeploy)해 주세요.
+              </p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-md p-4 text-xs font-mono-num text-slate-800 space-y-1">
+              <div>VITE_FIREBASE_API_KEY</div>
+              <div>VITE_FIREBASE_AUTH_DOMAIN</div>
+              <div>VITE_FIREBASE_PROJECT_ID</div>
+              <div>VITE_FIREBASE_APP_ID</div>
+              <div>VITE_FIREBASE_STORAGE_BUCKET</div>
+              <div>VITE_FIREBASE_MESSAGING_SENDER_ID</div>
+              <div>VITE_FIREBASE_DATABASE_ID (기본 Firestore는 (default))</div>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              자세한 설정 순서는 저장소의 README.md 안내를 참고하시고, 배포 완료 후 Firebase 콘솔 &gt; Authentication &gt; 승인된 도메인에 현재 웹사이트 주소를 추가해 주세요.
+            </p>
+          </section>
+        ) : !authReady ? (
           <div className="bg-white border border-slate-200 rounded-lg p-8 space-y-4">
             <div className="h-6 w-48 bg-slate-200 rounded" />
             <div className="h-4 w-96 max-w-full bg-slate-100 rounded" />
