@@ -1,0 +1,8 @@
+{
+  "name": "성과급 등급 산정을 위한 교원평가 정량평가 입력기",
+  "description": "교원 성과급 등급 산정을 위한 정량평가 항목·문항·배점 설정, 교사 점수·근거·서명 입력, 검토자 확인 및 순위 산정 시스템",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

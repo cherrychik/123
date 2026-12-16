@@ -1,0 +1,317 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with role-based access control and minimal personal data.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "teacher", "reviewer"]
+        },
+        "department": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "department", "createdAt", "updatedAt"]
+    },
+    "SystemAdminSetup": {
+      "title": "SystemAdminSetup",
+      "description": "One-time sentinel document recording that the primary administrator has been claimed.",
+      "type": "object",
+      "properties": {
+        "primaryAdminUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "claimedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["primaryAdminUid", "claimedAt"]
+    },
+    "RoleInvite": {
+      "title": "RoleInvite",
+      "description": "Pre-authorized role assignment by lowercase email for onboarding admins or reviewers from another school.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_.@\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "reviewer", "teacher"]
+        },
+        "invitedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "invitedBy", "createdAt"]
+    },
+    "RubricCategory": {
+      "title": "RubricCategory",
+      "description": "Top-level quantitative evaluation category configured by administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "description", "order", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RubricItem": {
+      "title": "RubricItem",
+      "description": "Evaluation question and scoring scale inside a category.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "criteria": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "scoreOptions": {
+          "type": "array",
+          "description": "Selectable numeric point options for this item (1 to 10 options)."
+        },
+        "maxScore": {
+          "type": "number"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "categoryId",
+        "title",
+        "criteria",
+        "scoreOptions",
+        "maxScore",
+        "order",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherEvaluation": {
+      "title": "TeacherEvaluation",
+      "description": "Teacher quantitative evaluation submission with scores, evidence, signature, and reviewer rank.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "evaluationDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "responses": {
+          "type": "object",
+          "description": "Map keyed by rubricItemId containing selected score and evidence text."
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "maxPossibleScore": {
+          "type": "number"
+        },
+        "signatureSvgPath": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "signatureName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "submitted", "revision_requested", "reviewed"]
+        },
+        "reviewerComment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "reviewerRank": {
+          "type": "integer"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "teacherName",
+        "evaluationDate",
+        "responses",
+        "totalScore",
+        "maxPossibleScore",
+        "signatureSvgPath",
+        "signatureName",
+        "status",
+        "reviewerComment",
+        "reviewerRank",
+        "reviewedBy",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "User profile and RBAC role assignment, readable only by owner, admin, or reviewer."
+    },
+    "/systemConfig/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SystemAdminSetup"
+      },
+      "description": "Sentinel document recording the first-run primary administrator claim."
+    },
+    "/roleInvites/{inviteEmail}": {
+      "schema": {
+        "$ref": "#/entities/RoleInvite"
+      },
+      "description": "Pre-authorized role invites keyed by lowercase email so another school's admin or reviewer receives their role on first sign-in."
+    },
+    "/rubricCategories/{categoryId}": {
+      "schema": {
+        "$ref": "#/entities/RubricCategory"
+      },
+      "description": "Quantitative evaluation categories managed by admins and readable by verified signed-in users."
+    },
+    "/rubricItems/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/RubricItem"
+      },
+      "description": "Quantitative evaluation questions and point options linked to a category."
+    },
+    "/evaluations/{evaluationId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherEvaluation"
+      },
+      "description": "Teacher self-evaluation entries, evidence, signatures, and reviewer rankings."
+    }
+  }
+}

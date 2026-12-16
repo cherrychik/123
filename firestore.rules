@@ -1,0 +1,378 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection health check endpoint used by startup testConnection()
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(email) {
+      return email is string && email.size() >= 3 && email.size() <= 128 && email.matches('^[a-zA-Z0-9_.@\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSignedIn() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedSignedIn() && request.auth.token.email == 'gskimm2naver@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdminSetupClaimed() {
+      return exists(/databases/$(database)/documents/systemConfig/adminSetup);
+    }
+
+    function isPrimaryClaimedAdmin() {
+      return isVerifiedSignedIn()
+        && isAdminSetupClaimed()
+        && get(/databases/$(database)/documents/systemConfig/adminSetup).data.primaryAdminUid == request.auth.uid;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || isPrimaryClaimedAdmin()
+        || (isVerifiedSignedIn() && hasUserDoc() && getUserRole() == 'admin');
+    }
+
+    function isReviewer() {
+      return isVerifiedSignedIn() && hasUserDoc() && getUserRole() == 'reviewer';
+    }
+
+    function hasValidEmailToken() {
+      return isVerifiedSignedIn() && request.auth.token.email is string && request.auth.token.email.size() >= 3;
+    }
+
+    function hasMyRoleInvite() {
+      return hasValidEmailToken()
+        && exists(/databases/$(database)/documents/roleInvites/$(request.auth.token.email.lower()));
+    }
+
+    function getMyInvitedRole() {
+      return get(/databases/$(database)/documents/roleInvites/$(request.auth.token.email.lower())).data.role;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'department', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'department', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.role in ['admin', 'teacher', 'reviewer']
+        && data.department is string && data.department.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSetup(data) {
+      return data.keys().hasAll(['primaryAdminUid', 'claimedAt'])
+        && data.keys().hasOnly(['primaryAdminUid', 'claimedAt'])
+        && isValidId(data.primaryAdminUid)
+        && data.claimedAt is timestamp;
+    }
+
+    function isValidRoleInvite(data) {
+      return data.keys().hasAll(['email', 'role', 'invitedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'invitedBy', 'createdAt'])
+        && isValidEmailKey(data.email)
+        && data.role in ['admin', 'reviewer', 'teacher']
+        && isValidId(data.invitedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRubricCategory(data) {
+      return data.keys().hasAll(['id', 'title', 'description', 'order', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'order', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && data.order is int && data.order >= 0 && data.order <= 100
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRubricItem(data) {
+      return data.keys().hasAll(['id', 'categoryId', 'title', 'criteria', 'scoreOptions', 'maxScore', 'order', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'categoryId', 'title', 'criteria', 'scoreOptions', 'maxScore', 'order', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.categoryId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.criteria is string && data.criteria.size() <= 400
+        && data.scoreOptions is list && data.scoreOptions.size() >= 1 && data.scoreOptions.size() <= 10 && data.scoreOptions[0] is number
+        && data.maxScore is number && data.maxScore > 0 && data.maxScore <= 1000
+        && data.order is int && data.order >= 0 && data.order <= 100
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvaluation(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'teacherName', 'evaluationDate', 'responses', 'totalScore',
+          'maxPossibleScore', 'signatureSvgPath', 'signatureName', 'status',
+          'reviewerComment', 'reviewerRank', 'reviewedBy', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'teacherName', 'evaluationDate', 'responses', 'totalScore',
+          'maxPossibleScore', 'signatureSvgPath', 'signatureName', 'status',
+          'reviewerComment', 'reviewerRank', 'reviewedBy', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 60
+        && data.evaluationDate is string && data.evaluationDate.size() == 10 && data.evaluationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.responses is map && data.responses.size() <= 60
+        && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 10000
+        && data.maxPossibleScore is number && data.maxPossibleScore >= 0 && data.maxPossibleScore <= 10000
+        && data.signatureSvgPath is string && data.signatureSvgPath.size() <= 8000
+        && data.signatureName is string && data.signatureName.size() <= 60
+        && data.status in ['draft', 'submitted', 'revision_requested', 'reviewed']
+        && data.reviewerComment is string && data.reviewerComment.size() <= 500
+        && data.reviewerRank is int && data.reviewerRank >= 0 && data.reviewerRank <= 10000
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /systemConfig/{docId} {
+      allow get: if docId == 'adminSetup' && isVerifiedSignedIn();
+      allow create: if docId == 'adminSetup'
+        && isVerifiedSignedIn()
+        && !exists(/databases/$(database)/documents/systemConfig/adminSetup)
+        && isValidAdminSetup(incoming())
+        && incoming().primaryAdminUid == request.auth.uid
+        && incoming().claimedAt == request.time;
+      allow delete: if docId == 'adminSetup' && isAdmin();
+    }
+
+    match /roleInvites/{inviteEmail} {
+      allow get: if isValidEmailKey(inviteEmail)
+        && (isAdmin() || (hasValidEmailToken() && inviteEmail == request.auth.token.email.lower()));
+      allow list: if isAdmin();
+
+      allow create: if isValidEmailKey(inviteEmail)
+        && isAdmin()
+        && isValidRoleInvite(incoming())
+        && incoming().email == inviteEmail
+        && incoming().invitedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidEmailKey(inviteEmail)
+        && isAdmin()
+        && isValidRoleInvite(incoming())
+        && incoming().email == existing().email
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'invitedBy', 'createdAt'])
+        && incoming().invitedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow delete: if isValidEmailKey(inviteEmail) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin() || isReviewer());
+      allow list: if isAdmin() || isReviewer();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().role == 'teacher'
+          || (isBootstrapAdmin() && incoming().role == 'admin')
+          || (hasMyRoleInvite() && incoming().role == getMyInvitedRole())
+          || (
+            incoming().role == 'admin'
+            && !isAdminSetupClaimed()
+            && getAfter(/databases/$(database)/documents/systemConfig/adminSetup).data.primaryAdminUid == request.auth.uid
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'role', 'updatedAt']))
+          || (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'updatedAt']))
+          || (
+            isOwner(userId)
+            && hasMyRoleInvite()
+            && incoming().role == getMyInvitedRole()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && incoming().role == 'admin'
+            && !isAdminSetupClaimed()
+            && getAfter(/databases/$(database)/documents/systemConfig/adminSetup).data.primaryAdminUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /rubricCategories/{categoryId} {
+      allow get: if isValidId(categoryId) && isVerifiedSignedIn();
+      allow list: if isVerifiedSignedIn() && resource.data.order >= 0;
+
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidRubricCategory(incoming())
+        && incoming().id == categoryId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidRubricCategory(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'order', 'updatedAt']);
+
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /rubricItems/{itemId} {
+      allow get: if isValidId(itemId) && isVerifiedSignedIn();
+      allow list: if isVerifiedSignedIn() && resource.data.order >= 0;
+
+      allow create: if isValidId(itemId)
+        && isAdmin()
+        && isValidRubricItem(incoming())
+        && incoming().id == itemId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/rubricCategories/$(incoming().categoryId));
+
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidRubricItem(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/rubricCategories/$(incoming().categoryId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'title', 'criteria', 'scoreOptions', 'maxScore', 'order', 'updatedAt']);
+
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /evaluations/{evaluationId} {
+      allow get: if isValidId(evaluationId)
+        && isVerifiedSignedIn()
+        && (existing().ownerUid == request.auth.uid || isAdmin() || isReviewer());
+
+      allow list: if isVerifiedSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin() || isReviewer());
+
+      allow create: if isValidId(evaluationId)
+        && isVerifiedSignedIn()
+        && isValidEvaluation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().isDemo == false
+            && incoming().ownerUid == request.auth.uid
+            && incoming().reviewerRank == 0
+            && incoming().reviewedBy == ''
+            && incoming().reviewerComment == ''
+            && incoming().status in ['draft', 'submitted']
+          )
+          || (
+            incoming().isDemo == true
+            && isAdmin()
+            && incoming().ownerUid == request.auth.uid
+          )
+        );
+
+      allow update: if isValidId(evaluationId)
+        && isVerifiedSignedIn()
+        && isValidEvaluation(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().isDemo == existing().isDemo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'teacherName', 'evaluationDate', 'responses', 'totalScore', 'maxPossibleScore',
+              'signatureSvgPath', 'signatureName', 'status', 'reviewerComment',
+              'reviewerRank', 'reviewedBy', 'updatedAt'
+            ])
+          )
+          || (
+            isReviewer()
+            && existing().status in ['submitted', 'reviewed', 'revision_requested']
+            && incoming().status in ['submitted', 'reviewed', 'revision_requested']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewerComment', 'reviewerRank', 'reviewedBy', 'updatedAt'
+            ])
+          )
+          || (
+            existing().ownerUid == request.auth.uid
+            && existing().status in ['draft', 'revision_requested']
+            && incoming().status in ['draft', 'submitted']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'teacherName', 'evaluationDate', 'responses', 'totalScore', 'maxPossibleScore',
+              'signatureSvgPath', 'signatureName', 'status', 'updatedAt'
+            ])
+          )
+          || (
+            existing().ownerUid == request.auth.uid
+            && existing().status == 'submitted'
+            && incoming().status == 'draft'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(evaluationId)
+        && isVerifiedSignedIn()
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+  }
+}
